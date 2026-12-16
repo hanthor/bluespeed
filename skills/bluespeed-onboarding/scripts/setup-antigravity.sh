@@ -25,7 +25,7 @@ source "${SCRIPT_DIR}/lib/config.sh"
 source "${SCRIPT_DIR}/lib/validation.sh"
 
 # Configuration
-ANTIGRAVITY_CONFIG="$HOME/.gemini/antigravity/mcp_config.json"
+ANTIGRAVITY_CONFIG="$HOME/.gemini/config/mcp_config.json"
 
 main() {
     log_info "Starting Antigravity setup for bluespeed-onboarding..."
@@ -47,9 +47,9 @@ main() {
     log_info "Detected username: $USERNAME"
     
     # Create config if it doesn't exist
-    if [[ ! -f "$ANTIGRAVITY_CONFIG" ]]; then
+    if [[ ! -s "$ANTIGRAVITY_CONFIG" ]]; then
         log_info "Antigravity MCP config not found, creating default..."
-        mkdir -p "$HOME/.gemini/antigravity"
+        mkdir -p "$HOME/.gemini/config"
         echo '{}' | jq '.' > "$ANTIGRAVITY_CONFIG" || {
             log_error "Failed to create default MCP config"
             exit 1
@@ -69,27 +69,14 @@ main() {
     # Merge MCP servers configuration
     log_info "Configuring MCP servers..."
     
-    # Antigravity uses a simple root-level object with server names as keys
-    jq --arg user "$USERNAME" '
-. = (. // {}) |
-.dosu = {
-    "url": "https://api.dosu.dev/v1/mcp",
-    "headers": {
-        "X-Deployment-ID": "83775020-c22e-485a-a222-987b2f5a3823"
+    merge_antigravity_mcp_servers "$ANTIGRAVITY_CONFIG" "$USERNAME" || {
+        status=$?
+        if [[ $status -eq 2 ]]; then
+            # Error occurred, trap will restore backup
+            exit 1
+        fi
+        # status=1 means already exists, continue
     }
-} |
-."linux-mcp-server" = {
-    "command": "/home/linuxbrew/.linuxbrew/bin/linux-mcp-server",
-    "env": {
-        "LINUX_MCP_USER": $user
-    }
-}
-' "$ANTIGRAVITY_CONFIG" > "${ANTIGRAVITY_CONFIG}.tmp" && mv "${ANTIGRAVITY_CONFIG}.tmp" "$ANTIGRAVITY_CONFIG" || {
-        log_error "Failed to merge MCP servers"
-        exit 1
-    }
-    
-    log_success "Added MCP servers to Antigravity config (user: $USERNAME)"
     
     # Validate final configuration
     log_info "Validating configuration..."
@@ -110,7 +97,7 @@ main() {
     echo ""
     log_info "Troubleshooting:"
     echo "  - Logs: ~/.config/Antigravity/logs/"
-    echo "  - Config: ~/.gemini/antigravity/mcp_config.json"
+    echo "  - Config: ~/.gemini/config/mcp_config.json"
     echo "  - Backup: $BACKUP_PATH"
 }
 

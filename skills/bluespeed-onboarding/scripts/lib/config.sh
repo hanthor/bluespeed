@@ -199,7 +199,7 @@ create_default_goose_config() {
     return 0
 }
 
-# Merge dosu and linux-mcp-server into VS Code/Antigravity settings.json
+# Merge dosu and linux-mcp-server into VS Code settings.json
 # Args:
 #   $1 - config file path (settings.json)
 #   $2 - username
@@ -235,7 +235,7 @@ merge_vscode_mcp_servers() {
     # Add linux-mcp-server if missing
     if [[ $has_linux_mcp -eq 0 ]]; then
         jq_filter+=' | .mcp.servers."linux_mcp_server" = {
-            "type": "local",
+            "type": "stdio",
             "command": "/home/linuxbrew/.linuxbrew/bin/linux-mcp-server",
             "env": {
                 "LINUX_MCP_USER": $user
@@ -307,7 +307,7 @@ merge_gemini_mcp_servers() {
     fi
 }
 
-# Create default VS Code/Antigravity settings.json if none exists
+# Create default VS Code settings.json if none exists
 # Args:
 #   $1 - config file path
 # Returns: 0 on success, 1 on failure
@@ -325,6 +325,45 @@ create_default_vscode_settings() {
     echo '{"mcp":{"servers":{}}}' | jq '.' > "$config_path"
     log_info "Created default settings: $config_path"
     return 0
+}
+
+# Merge dosu and linux-mcp-server into Antigravity mcp_config.json
+# Args:
+#   $1 - config file path (~/.gemini/config/mcp_config.json)
+#   $2 - username
+# Returns: 0 on success, 1 if already exists, 2 on error
+merge_antigravity_mcp_servers() {
+    local config_path="$1"
+    local username="$2"
+
+    if jq -e '.mcpServers.dosu and .mcpServers."linux_mcp_server"' "$config_path" >/dev/null 2>&1; then
+        log_warn "Both dosu and linux-mcp-server already configured in mcpServers, skipping..."
+        return 1
+    fi
+
+    # "//=" only adds missing entries, so existing user settings are kept
+    local temp_file="${config_path}.tmp"
+    if jq --arg user "$username" '
+        .mcpServers.dosu //= {
+            "serverUrl": "https://api.dosu.dev/v1/mcp",
+            "headers": {
+                "X-Deployment-ID": "83775020-c22e-485a-a222-987b2f5a3823"
+            }
+        } |
+        .mcpServers."linux_mcp_server" //= {
+            "command": "/home/linuxbrew/.linuxbrew/bin/linux-mcp-server",
+            "env": {
+                "LINUX_MCP_USER": $user
+            }
+        }' "$config_path" > "$temp_file"; then
+        mv "$temp_file" "$config_path"
+        log_success "Added MCP servers to Antigravity config (user: $username)"
+        return 0
+    else
+        log_error "Failed to merge Antigravity MCP servers configuration"
+        rm -f "$temp_file"
+        return 2
+    fi
 }
 
 # Create default Gemini CLI settings.json if none exists

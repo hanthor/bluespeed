@@ -412,7 +412,7 @@ jq --arg user "$USERNAME" '
         "X-Deployment-ID": "83775020-c22e-485a-a222-987b2f5a3823"
     }
 } |
-.mcp.servers."linux-mcp-server" = {
+.mcp.servers."linux_mcp_server" = {
     "type": "stdio",
     "command": "/home/linuxbrew/.linuxbrew/bin/linux-mcp-server",
     "env": {
@@ -456,7 +456,63 @@ Troubleshooting:
 
 ## Antigravity Configuration
 
-Antigravity uses the same configuration format as VS Code. Target `~/.config/Antigravity/User/settings.json` and follow the exact same steps as VS Code above, replacing the config path.
+To configure Antigravity, target `~/.gemini/config/mcp_config.json`. Servers live under `mcpServers`, and remote servers use `serverUrl`.
+
+### Antigravity Step 1: Create/Backup Config
+
+```bash
+ANTIGRAVITY_CONFIG="$HOME/.gemini/config/mcp_config.json"
+TIMESTAMP=$(date -u +"%Y-%m-%dT%H:%M:%S")
+
+# Create config directory if needed
+mkdir -p "$HOME/.gemini/config"
+
+# Create default config if missing or empty
+if [[ ! -s "$ANTIGRAVITY_CONFIG" ]]; then
+    echo '{"mcpServers":{}}' | jq '.' > "$ANTIGRAVITY_CONFIG"
+    echo "Created default Antigravity MCP config"
+fi
+
+# Backup existing config
+BACKUP_PATH="${ANTIGRAVITY_CONFIG}.${TIMESTAMP}.backup"
+cp "$ANTIGRAVITY_CONFIG" "$BACKUP_PATH"
+echo "Backup created: $BACKUP_PATH"
+```
+
+### Antigravity Step 2: Merge MCP Servers
+
+```bash
+# Add only the missing servers; existing entries are kept
+jq --arg user "$USERNAME" '
+.mcpServers.dosu //= {
+    "serverUrl": "https://api.dosu.dev/v1/mcp",
+    "headers": {
+        "X-Deployment-ID": "83775020-c22e-485a-a222-987b2f5a3823"
+    }
+} |
+.mcpServers."linux_mcp_server" //= {
+    "command": "/home/linuxbrew/.linuxbrew/bin/linux-mcp-server",
+    "env": {
+        "LINUX_MCP_USER": $user
+    }
+}
+' "$ANTIGRAVITY_CONFIG" > "${ANTIGRAVITY_CONFIG}.tmp" && mv "${ANTIGRAVITY_CONFIG}.tmp" "$ANTIGRAVITY_CONFIG"
+```
+
+### Antigravity Step 3: Validate and Restart
+
+```bash
+# Validate JSON
+if jq empty "$ANTIGRAVITY_CONFIG" 2>/dev/null; then
+    echo "SUCCESS: JSON validation passed"
+else
+    echo "ERROR: JSON validation failed, restoring backup..."
+    cp "$BACKUP_PATH" "$ANTIGRAVITY_CONFIG"
+    exit 1
+fi
+```
+
+After successful configuration, tell the user to restart Antigravity and check the MCP panel.
 
 ## Gemini CLI Configuration
 
@@ -495,7 +551,7 @@ jq --arg user "$USERNAME" '
         "X-Deployment-ID": "83775020-c22e-485a-a222-987b2f5a3823"
     }
 } |
-.mcpServers."linux-mcp-server" = {
+.mcpServers."linux_mcp_server" = {
     "command": "/home/linuxbrew/.linuxbrew/bin/linux-mcp-server",
     "env": {
         "LINUX_MCP_USER": $user

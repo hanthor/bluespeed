@@ -313,7 +313,7 @@ main() {
     echo ""
     log_info "Backups created with timestamp suffix (.backup)"
 
-    log_info "For troubleshooting, see ~/.config/opencode/logs/ or ~/.config/goose/logs/"
+    log_info "For troubleshooting, see ~/.config/opencode/logs/, ~/.config/goose/logs/, ~/.config/Code/logs/ or ~/.config/Antigravity/logs/"
 }
 
 main "$@"
